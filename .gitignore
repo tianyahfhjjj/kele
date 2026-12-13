@@ -1,0 +1,11 @@
+*.iml
+.gradle/
+build/
+app/build/
+local.properties
+# Built by CI from pinned sing-box source; not committed.
+app/libs/libbox.aar
+app/libs/libbox-legacy.aar
+# Downloaded by CI with pinned sha256; not committed (binary).
+app/src/main/assets/rules/*.srs
+sing-box-src/
