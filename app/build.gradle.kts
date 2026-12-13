@@ -6,6 +6,9 @@ plugins {
 android {
     namespace = "com.tian.kele"
     compileSdk = 35
+    // Must match the NDK installed by CI (.github/workflows/build.yml),
+    // otherwise AGP looks for its own default NDK version to strip libbox.so.
+    ndkVersion = "28.0.13004108"
 
     defaultConfig {
         applicationId = "com.tian.kele"

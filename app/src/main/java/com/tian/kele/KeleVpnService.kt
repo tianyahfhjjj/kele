@@ -657,8 +657,8 @@ class KeleVpnService : VpnService(), PlatformInterface, CommandServerHandler {
                     type,
                     { command -> command.run() },
                     null,
-                    object : DnsResolver.Callback<List<InetAddress>> {
-                        override fun onAnswer(answer: List<InetAddress>, rcode: Int) {
+                    object : DnsResolver.Callback<MutableList<InetAddress>> {
+                        override fun onAnswer(answer: MutableList<InetAddress>, rcode: Int) {
                             result = answer
                             latch.countDown()
                         }
