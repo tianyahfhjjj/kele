@@ -517,7 +517,7 @@ class KeleVpnService : VpnService(), PlatformInterface, CommandServerHandler {
                         }.filter { it != "0.0.0.0" && it != "::" }
                     )
                 )
-                val caps = connectivity.getNetworkCapabilities(network)
+                val caps = network?.let { connectivity.getNetworkCapabilities(it) }
                 item.setMetered(
                     caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == false
                 )
@@ -546,10 +546,9 @@ class KeleVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     override fun includeAllNetworks(): Boolean = false
 
     override fun readWIFIState(): WIFIState {
-        val state = WIFIState()
-        state.setSSID("")
-        state.setBSSID("")
-        return state
+        // libbox WIFIState has no no-arg constructor; SSID/BSSID are
+        // constructor parameters (verified against libbox.aar).
+        return WIFIState("", "")
     }
 
     override fun clearDNSCache() {
