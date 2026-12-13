@@ -1,0 +1,119 @@
+name: Build kele APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# contents: write is required to publish the APK to a GitHub Release.
+permissions:
+  contents: write
+
+env:
+  # Pinned sing-box version; libbox is built from this exact upstream tag.
+  SING_BOX_VERSION: v1.14.9
+  NDK_VERSION: 28.0.13004108
+  GRADLE_VERSION: "8.9"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out kele
+        uses: actions/checkout@v4
+
+      - name: Check out sing-box (pinned)
+        uses: actions/checkout@v4
+        with:
+          repository: SagerNet/sing-box
+          ref: v1.14.9
+          path: sing-box-src
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Go (version from sing-box go.mod)
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: sing-box-src/go.mod
+          cache-dependency-path: sing-box-src/go.sum
+
+      - name: Cache libbox.aar
+        id: libbox-cache
+        uses: actions/cache@v4
+        with:
+          path: app/libs/libbox.aar
+          key: libbox-${{ env.SING_BOX_VERSION }}-arm64-${{ hashFiles('sing-box-src/go.sum') }}
+
+      - name: Install Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;${NDK_VERSION}" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Build libbox.aar from sing-box source
+        if: steps.libbox-cache.outputs.cache-hit != 'true'
+        run: |
+          cd sing-box-src
+          make lib_install
+          go run ./cmd/internal/build_libbox -target android -platform android/arm64
+          mkdir -p ../app/libs
+          cp libbox.aar ../app/libs/libbox.aar
+          ls -lh ../app/libs/libbox.aar
+          sha256sum ../app/libs/libbox.aar
+
+      - name: Download cn rule-sets (pinned commits, sha256 verified)
+        run: |
+          mkdir -p app/src/main/assets/rules
+          curl -fsSL -o app/src/main/assets/rules/geoip-cn.srs \
+            https://raw.githubusercontent.com/SagerNet/sing-geoip/c948ee42f8a031c96bda72b172dc97a9906083d5/geoip-cn.srs
+          curl -fsSL -o app/src/main/assets/rules/geosite-cn.srs \
+            https://raw.githubusercontent.com/SagerNet/sing-geosite/a1acd56b4c569db733db89c6d66ab9a3423f5a8e/geosite-cn.srs
+          echo "d6e50145ad38551756968453daa4477a4b8446870db93d4720fe1a2e5a390592  app/src/main/assets/rules/geoip-cn.srs" | sha256sum -c -
+          echo "6ae982e6ba194cd03d0b8056fceb1751e2724f95114050c83e0054767bbe54c8  app/src/main/assets/rules/geosite-cn.srs" | sha256sum -c -
+
+      - name: Set up Gradle ${{ env.GRADLE_VERSION }}
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Build debug APK
+        run: gradle assembleDebug --stacktrace
+
+      - name: Verify APK
+        run: |
+          APK=$(ls app/build/outputs/apk/debug/*.apk)
+          ls -lh "$APK"
+          sha256sum "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | head -5
+
+      - name: Prepare release files
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/*.apk dist/kele-v1.0.0.apk
+          cd dist && sha256sum kele-v1.0.0.apk > SHA256SUMS.txt && ls -lh
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kele-debug-apk
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release v1.0.0
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: kele v1.0.0
+          body: |
+            kele 第一版：自研安卓代理客户端（sing-box libbox 核心）。
+            功能：粘贴订阅导入、节点列表、连接/断开、一键测速选最快、国内直连分流。
+            安装后在 App 里粘贴自己的订阅导入即可。debug 签名，后续升级须用同签名包。
+          files: |
+            dist/kele-v1.0.0.apk
+            dist/SHA256SUMS.txt
